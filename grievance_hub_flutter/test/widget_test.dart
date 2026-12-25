@@ -20,12 +20,50 @@ void main() {
       expect(GrievanceConstants.canEscalate('University', 'Escalated'), isFalse);
       expect(GrievanceConstants.canEscalate('Department', 'Resolved'), isFalse);
     });
+
+    test('derives CRITICAL / HIGH / NORMAL priority from category', () {
+      expect(
+        GrievanceConstants.priorityOf('Harassment / Ragging'),
+        'CRITICAL',
+      );
+      expect(GrievanceConstants.priorityOf('Hostel'), 'HIGH');
+      expect(GrievanceConstants.priorityOf('Academics & Exams'), 'HIGH');
+      expect(GrievanceConstants.priorityOf('Lab Facilities'), 'NORMAL');
+    });
+
+    test('computes SLA countdown and overdue state accurately', () {
+      final base = DateTime.utc(2026, 12, 26, 12);
+      final overdue = GrievanceConstants.slaInfo(
+        level: 'Department',
+        status: 'Submitted',
+        createdAt: base.subtract(const Duration(hours: 30)),
+        now: base,
+      );
+      expect(overdue.isOverdue, isTrue);
+      expect(overdue.label, 'Overdue 6h');
+
+      final active = GrievanceConstants.slaInfo(
+        level: 'Institute',
+        status: 'Under Review',
+        createdAt: base.subtract(const Duration(hours: 10)),
+        now: base,
+      );
+      expect(active.isOverdue, isFalse);
+      expect(active.label, '38h SLA left');
+
+      final resolved = GrievanceConstants.slaInfo(
+        level: 'Department',
+        status: 'Resolved',
+        createdAt: base.subtract(const Duration(days: 5)),
+        now: base,
+      );
+      expect(resolved.isOverdue, isFalse);
+      expect(resolved.label, 'SLA Met');
+    });
   });
 
   group('StatusBadge & LevelBadge', () {
-    testWidgets('renders status and level badges with expected labels', (
-      tester,
-    ) async {
+    testWidgets('renders status, level, and priority badges', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -33,6 +71,7 @@ void main() {
               children: [
                 StatusBadge(status: 'Escalated'),
                 LevelBadge(level: 'Institute'),
+                PriorityBadge(category: 'Harassment / Ragging'),
               ],
             ),
           ),
@@ -41,6 +80,7 @@ void main() {
 
       expect(find.text('Escalated'), findsOneWidget);
       expect(find.text('Institute'), findsOneWidget);
+      expect(find.text('CRITICAL'), findsOneWidget);
     });
   });
 }

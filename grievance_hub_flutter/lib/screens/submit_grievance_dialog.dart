@@ -204,6 +204,37 @@ class _SubmitGrievanceDialogState extends State<SubmitGrievanceDialog> {
                     ],
                   ),
                   const SizedBox(height: 14),
+                  if (_category == 'Harassment / Ragging') ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEE2E2),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFCA5A5)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.shield_rounded,
+                            color: Color(0xFF991B1B),
+                            size: 20,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Confidential & CRITICAL Priority: You may leave your name blank to report anonymously. Routed with expedited SLA monitoring.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: Color(0xFF991B1B),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   TextFormField(
                     controller: _descriptionController,
                     maxLines: 4,

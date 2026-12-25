@@ -12,8 +12,22 @@ void main() async {
   runApp(const GrievanceHubApp());
 }
 
-class GrievanceHubApp extends StatelessWidget {
+class GrievanceHubApp extends StatefulWidget {
   const GrievanceHubApp({super.key});
+
+  @override
+  State<GrievanceHubApp> createState() => _GrievanceHubAppState();
+}
+
+class _GrievanceHubAppState extends State<GrievanceHubApp> {
+  ThemeMode _themeMode = ThemeMode.light;
+
+  void _toggleTheme() {
+    setState(() {
+      _themeMode =
+          _themeMode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +35,12 @@ class GrievanceHubApp extends StatelessWidget {
       title: 'GrievanceHub — Student Grievance Redressal',
       debugShowCheckedModeBanner: false,
       theme: GrievanceTheme.light(),
-      home: const HomeScreen(),
+      darkTheme: GrievanceTheme.dark(),
+      themeMode: _themeMode,
+      home: HomeScreen(
+        isDarkMode: _themeMode == ThemeMode.dark,
+        onToggleTheme: _toggleTheme,
+      ),
     );
   }
 }

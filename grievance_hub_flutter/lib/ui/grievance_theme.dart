@@ -2,6 +2,20 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+class GrievanceSlaInfo {
+  const GrievanceSlaInfo({
+    required this.label,
+    required this.isOverdue,
+    required this.hoursRemaining,
+    required this.targetHours,
+  });
+
+  final String label;
+  final bool isOverdue;
+  final int hoursRemaining;
+  final int targetHours;
+}
+
 class GrievanceConstants {
   static const List<String> categories = [
     'Hostel',
@@ -37,6 +51,63 @@ class GrievanceConstants {
   static bool canEscalate(String level, String status) {
     return level != 'University' && status != 'Resolved';
   }
+
+  /// Computes urgency level from category (no schema migration required).
+  static String priorityOf(String category) {
+    if (category == 'Harassment / Ragging') return 'CRITICAL';
+    if (category == 'Hostel' || category == 'Academics & Exams') return 'HIGH';
+    return 'NORMAL';
+  }
+
+  /// Target SLA resolution window per academic tier.
+  static int slaHoursForLevel(String level) {
+    switch (level) {
+      case 'Department':
+        return 24;
+      case 'Institute':
+        return 48;
+      case 'University':
+        return 72;
+      default:
+        return 48;
+    }
+  }
+
+  /// Evaluates SLA countdown or breach for a ticket.
+  static GrievanceSlaInfo slaInfo({
+    required String level,
+    required String status,
+    required DateTime createdAt,
+    DateTime? now,
+  }) {
+    final target = slaHoursForLevel(level);
+    if (status == 'Resolved') {
+      return GrievanceSlaInfo(
+        label: 'SLA Met',
+        isOverdue: false,
+        hoursRemaining: target,
+        targetHours: target,
+      );
+    }
+    final current = (now ?? DateTime.now().toUtc());
+    final elapsedHours = current.difference(createdAt.toUtc()).inHours;
+    final remaining = target - elapsedHours;
+    if (remaining <= 0) {
+      final overdueBy = remaining.abs();
+      return GrievanceSlaInfo(
+        label: overdueBy == 0 ? 'SLA Due Now' : 'Overdue ${overdueBy}h',
+        isOverdue: true,
+        hoursRemaining: remaining,
+        targetHours: target,
+      );
+    }
+    return GrievanceSlaInfo(
+      label: '${remaining}h SLA left',
+      isOverdue: false,
+      hoursRemaining: remaining,
+      targetHours: target,
+    );
+  }
 }
 
 class GrievanceTheme {
@@ -44,6 +115,9 @@ class GrievanceTheme {
   static const Color navy = Color(0xFF0F172A);
   static const Color slate = Color(0xFF475569);
   static const Color surfaceBg = Color(0xFFF1F5F9);
+  static const Color darkBg = Color(0xFF0B1120);
+  static const Color darkCard = Color(0xFF131C31);
+  static const Color darkBorder = Color(0xFF24324D);
 
   static ThemeData light() {
     final scheme = ColorScheme.fromSeed(
@@ -85,6 +159,52 @@ class GrievanceTheme {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: seed, width: 1.8),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      ),
+    );
+  }
+
+  static ThemeData dark() {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF3B82F6),
+      brightness: Brightness.dark,
+      surface: darkCard,
+    );
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: darkBg,
+      textTheme: GoogleFonts.plusJakartaSansTextTheme(ThemeData.dark().textTheme),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: darkCard,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 1,
+        centerTitle: false,
+      ),
+      cardTheme: CardThemeData(
+        color: darkCard,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: darkBorder),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF0F172A),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: darkBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: darkBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFF60A5FA), width: 1.8),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       ),
@@ -229,9 +349,9 @@ class LevelBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -244,6 +364,107 @@ class LevelBadge extends StatelessWidget {
               color: color,
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PriorityBadge extends StatelessWidget {
+  const PriorityBadge({super.key, required this.category});
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    final priority = GrievanceConstants.priorityOf(category);
+    if (priority == 'NORMAL') return const SizedBox.shrink();
+
+    final isCritical = priority == 'CRITICAL';
+    final fg = isCritical ? const Color(0xFF991B1B) : const Color(0xFF9A3412);
+    final bg = isCritical ? const Color(0xFFFEE2E2) : const Color(0xFFFFEDD5);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: fg.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isCritical ? Icons.shield_rounded : Icons.priority_high_rounded,
+            size: 12,
+            color: fg,
+          ),
+          const SizedBox(width: 3),
+          Text(
+            priority,
+            style: TextStyle(
+              color: fg,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SlaBadge extends StatelessWidget {
+  const SlaBadge({
+    super.key,
+    required this.level,
+    required this.status,
+    required this.createdAt,
+  });
+
+  final String level;
+  final String status;
+  final DateTime createdAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = GrievanceConstants.slaInfo(
+      level: level,
+      status: status,
+      createdAt: createdAt,
+    );
+    final Color color;
+    if (status == 'Resolved') {
+      color = const Color(0xFF059669);
+    } else if (info.isOverdue) {
+      color = const Color(0xFFDC2626);
+    } else if (info.hoursRemaining <= 8) {
+      color = const Color(0xFFD97706);
+    } else {
+      color = const Color(0xFF0284C7);
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            info.isOverdue ? Icons.warning_amber_rounded : Icons.timer_outlined,
+            size: 12.5,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            info.label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],

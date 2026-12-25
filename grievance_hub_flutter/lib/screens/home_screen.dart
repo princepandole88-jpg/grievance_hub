@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:grievance_hub_client/grievance_hub_client.dart';
 
 import '../client.dart';
@@ -8,7 +9,14 @@ import 'grievance_detail_sheet.dart';
 import 'submit_grievance_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    required this.isDarkMode,
+    required this.onToggleTheme,
+  });
+
+  final bool isDarkMode;
+  final VoidCallback onToggleTheme;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -17,6 +25,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   bool _isCommitteeView = false;
   bool _demoMode = false;
+  bool _escalatingBatch = false;
   String _selectedLevel = 'All';
   String _selectedStatus = 'All';
   String _searchQuery = '';
@@ -117,8 +126,8 @@ class _HomeScreenState extends State<HomeScreen> {
         status: 'Submitted',
         studentName: 'Priya Singh',
         studentRollNo: '0901IT221009',
-        createdAt: now.subtract(const Duration(days: 1)),
-        updatedAt: now.subtract(const Duration(days: 1)),
+        createdAt: now.subtract(const Duration(hours: 18)),
+        updatedAt: now.subtract(const Duration(hours: 18)),
       ),
       Grievance(
         id: 104,
@@ -188,7 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
             authorRole: 'Student',
             note: 'Grievance filed under University level (Academics & Exams).',
             actionType: 'Submitted',
-            createdAt: now.subtract(const Duration(days: 1)),
+            createdAt: now.subtract(const Duration(hours: 18)),
           ),
         ],
         104: [
@@ -350,6 +359,144 @@ class _HomeScreenState extends State<HomeScreen> {
     return g;
   }
 
+  List<Grievance> get _overdueEscalatable {
+    return _allGrievances.where((g) {
+      if (!GrievanceConstants.canEscalate(g.level, g.status)) return false;
+      return GrievanceConstants.slaInfo(
+        level: g.level,
+        status: g.status,
+        createdAt: g.createdAt,
+      ).isOverdue;
+    }).toList();
+  }
+
+  Future<void> _autoEscalateOverdue() async {
+    final targets = _overdueEscalatable;
+    if (targets.isEmpty) return;
+
+    setState(() => _escalatingBatch = true);
+    try {
+      for (final g in targets) {
+        final reason =
+            'Auto-escalated by SLA Monitor (${GrievanceConstants.slaHoursForLevel(g.level)}h tier SLA breached).';
+        if (_demoMode) {
+          _demoBridge.escalate(g.id!, 'SLA Automation Engine', 'System', reason);
+        } else {
+          await client.grievance.escalateGrievance(
+            g.id!,
+            'SLA Automation Engine',
+            'System',
+            reason,
+          );
+        }
+      }
+      if (!_demoMode) {
+        await _loadGrievances();
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Auto-escalated ${targets.length} SLA-breached ticket${targets.length == 1 ? '' : 's'}.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Auto-escalation failed: $e'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _escalatingBatch = false);
+    }
+  }
+
+  void _showAuditReportDialog() {
+    String csvEscape(String v) => '"${v.replaceAll('"', '""')}"';
+    final buffer = StringBuffer()
+      ..writeln(
+        'ID,Title,Category,Priority,Tier,Status,SLA,Student,CreatedAt,UpdatedAt',
+      );
+    for (final g in _allGrievances) {
+      final sla = GrievanceConstants.slaInfo(
+        level: g.level,
+        status: g.status,
+        createdAt: g.createdAt,
+      );
+      buffer.writeln(
+        [
+          g.id,
+          csvEscape(g.title),
+          csvEscape(g.category),
+          GrievanceConstants.priorityOf(g.category),
+          g.level,
+          g.status,
+          csvEscape(sla.label),
+          csvEscape(g.studentName),
+          g.createdAt.toIso8601String(),
+          g.updatedAt.toIso8601String(),
+        ].join(','),
+      );
+    }
+    final csv = buffer.toString();
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.assessment_rounded, color: GrievanceTheme.seed),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Redressal Audit Report (CSV)',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620, maxHeight: 360),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              csv,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: csv));
+              if (ctx.mounted) Navigator.of(ctx).pop();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Audit CSV copied to clipboard.'),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.copy_rounded, size: 17),
+            label: const Text('Copy CSV'),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Grievance> get _filtered {
     final q = _searchQuery.trim().toLowerCase();
     final list = _allGrievances.where((g) {
@@ -357,7 +504,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_selectedStatus != 'All' && g.status != _selectedStatus) return false;
       if (q.isNotEmpty) {
         final hay =
-            '${g.id} ${g.title} ${g.description} ${g.studentName} ${g.category} ${g.level} ${g.status}'
+            '${g.id} ${g.title} ${g.description} ${g.studentName} ${g.category} ${g.level} ${g.status} ${GrievanceConstants.priorityOf(g.category)}'
                 .toLowerCase();
         if (!hay.contains(q)) return false;
       }
@@ -445,17 +592,17 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               SizedBox(height: 12),
               _ArchRow(
-                icon: Icons.layers_rounded,
-                title: 'Multi-Tier Escalation Hierarchy',
+                icon: Icons.timer_rounded,
+                title: 'SLA Engine & Auto-Escalation',
                 body:
-                    'Department → Institute → University with full remark history at every tier.',
+                    'Tracks 24h (Dept) / 48h (Institute) / 72h (University) SLAs, flags CRITICAL harassment cases, and auto-escalates overdue tickets.',
               ),
               SizedBox(height: 12),
               _ArchRow(
-                icon: Icons.cloud_done_rounded,
-                title: 'Single-Origin Flutter Web Hosting',
+                icon: Icons.assessment_rounded,
+                title: 'NAAC-Ready Audit CSV Export',
                 body:
-                    'Compiled Flutter web app is served directly from Serverpod `web/app` via `FlutterRoute`.',
+                    'One-click export of full redressal logs, priorities, SLA status, and timestamps for committee reviews.',
               ),
             ],
           ),
@@ -472,8 +619,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final width = MediaQuery.sizeOf(context).width;
-    final isWide = width >= 860;
+    final isWide = width >= 900;
 
     final total = _allGrievances.length;
     final underReview =
@@ -481,12 +629,24 @@ class _HomeScreenState extends State<HomeScreen> {
     final escalated =
         _allGrievances.where((g) => g.status == 'Escalated').length;
     final resolved = _allGrievances.where((g) => g.status == 'Resolved').length;
+    final resolutionRate =
+        total == 0 ? 0 : ((resolved / total) * 100).round();
+    final overdueTargets = _overdueEscalatable;
+
     final deptCount =
         _allGrievances.where((g) => g.level == 'Department').length;
     final instCount =
         _allGrievances.where((g) => g.level == 'Institute').length;
     final univCount =
         _allGrievances.where((g) => g.level == 'University').length;
+
+    final categoryCounts = <String, int>{};
+    for (final g in _allGrievances) {
+      categoryCounts[g.category] = (categoryCounts[g.category] ?? 0) + 1;
+    }
+    final topCategories = categoryCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
     final filtered = _filtered;
 
     return Scaffold(
@@ -507,7 +667,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -518,7 +678,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 18,
-                      color: GrievanceTheme.navy,
+                      color: cs.onSurface,
                     ),
                   ),
                   Text(
@@ -526,7 +686,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
-                      color: GrievanceTheme.slate,
+                      color: cs.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -545,7 +705,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 onChanged: (val) => setState(() => _isCommitteeView = val),
               ),
             ),
-          const SizedBox(width: 4),
+          IconButton(
+            tooltip: widget.isDarkMode ? 'Light mode' : 'Dark mode',
+            onPressed: widget.onToggleTheme,
+            icon: Icon(
+              widget.isDarkMode
+                  ? Icons.light_mode_rounded
+                  : Icons.dark_mode_rounded,
+            ),
+          ),
           IconButton(
             tooltip: 'How Serverpod powers this app',
             onPressed: _showArchitectureDialog,
@@ -596,7 +764,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 14),
                 ],
 
-                // Local Demo Preview Banner (shown only if explicitly activated)
+                // Local Demo Preview Banner
                 if (_demoMode)
                   Container(
                     margin: const EdgeInsets.only(bottom: 14),
@@ -720,12 +888,32 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ],
                                   ),
                                 ),
+                                if (total > 0)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.16),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      '$resolutionRate% Resolved',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 10),
                             Text(
                               _isCommitteeView
-                                  ? 'Triage, Remark, Escalate & Resolve'
+                                  ? 'Triage, SLA Monitor, Escalate & Resolve'
                                   : 'Track Every Complaint Across Campus Tiers',
                               style: const TextStyle(
                                 color: Colors.white,
@@ -736,13 +924,65 @@ class _HomeScreenState extends State<HomeScreen> {
                             const SizedBox(height: 6),
                             Text(
                               _isCommitteeView
-                                  ? 'Multi-tier escalation workflow: Department → Institute → University. Every action is logged to PostgreSQL via Serverpod.'
-                                  : 'File hostel, exam, lab, or campus complaints and follow live status timelines with transparent committee remarks.',
+                                  ? 'Multi-tier escalation workflow with automated SLA breach detection, priority flagging, and audit CSV export.'
+                                  : 'File hostel, exam, lab, or confidential complaints and track live timelines with transparent committee remarks.',
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.88),
                                 fontSize: 13.5,
                               ),
                             ),
+                            if (_isCommitteeView && total > 0) ...[
+                              const SizedBox(height: 14),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                children: [
+                                  FilledButton.icon(
+                                    onPressed: (overdueTargets.isEmpty ||
+                                            _escalatingBatch)
+                                        ? null
+                                        : _autoEscalateOverdue,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFFDC2626),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    icon: _escalatingBatch
+                                        ? const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.auto_fix_high_rounded,
+                                            size: 17,
+                                          ),
+                                    label: Text(
+                                      overdueTargets.isEmpty
+                                          ? 'All SLAs On Track'
+                                          : 'Auto-Escalate Overdue (${overdueTargets.length})',
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: _showAuditReportDialog,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                      side: BorderSide(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.5),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.download_rounded,
+                                      size: 17,
+                                    ),
+                                    label: const Text('Export Audit CSV'),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -817,7 +1057,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                // Visual Tier Distribution Bar
+                // Analytics Panel: Tier Breakdown + Top Categories
                 if (total > 0)
                   Card(
                     child: Padding(
@@ -825,22 +1065,42 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
+                          Row(
                             children: [
                               Icon(
                                 Icons.layers_rounded,
                                 size: 16,
-                                color: GrievanceTheme.slate,
+                                color: cs.onSurfaceVariant,
                               ),
-                              SizedBox(width: 6),
+                              const SizedBox(width: 6),
                               Text(
                                 'Escalation Tier Breakdown',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: GrievanceTheme.navy,
+                                  color: cs.onSurface,
                                 ),
                               ),
+                              const Spacer(),
+                              if (overdueTargets.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEE2E2),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '${overdueTargets.length} SLA Overdue',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFFB91C1C),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                           const SizedBox(height: 10),
@@ -887,22 +1147,61 @@ class _HomeScreenState extends State<HomeScreen> {
                             runSpacing: 6,
                             children: [
                               _TierLegend(
-                                label: 'Department',
+                                label: 'Department (24h)',
                                 count: deptCount,
                                 color: GrievanceTheme.levelColor('Department'),
                               ),
                               _TierLegend(
-                                label: 'Institute',
+                                label: 'Institute (48h)',
                                 count: instCount,
                                 color: GrievanceTheme.levelColor('Institute'),
                               ),
                               _TierLegend(
-                                label: 'University',
+                                label: 'University (72h)',
                                 count: univCount,
                                 color: GrievanceTheme.levelColor('University'),
                               ),
                             ],
                           ),
+                          if (topCategories.isNotEmpty) ...[
+                            const Divider(height: 22),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: topCategories.map((entry) {
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: cs.surfaceContainerHighest
+                                        .withValues(alpha: 0.6),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        GrievanceTheme.categoryIcon(entry.key),
+                                        size: 13,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        '${entry.key}: ${entry.value}',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: cs.onSurface,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -950,8 +1249,13 @@ class _HomeScreenState extends State<HomeScreen> {
                               style: FilledButton.styleFrom(
                                 backgroundColor: GrievanceTheme.navy,
                               ),
-                              icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                              label: const Text('Explore Interactive Demo Preview'),
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                'Explore Interactive Demo Preview',
+                              ),
                             ),
                             OutlinedButton.icon(
                               onPressed: () =>
@@ -977,7 +1281,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           onChanged: (v) => setState(() => _searchQuery = v),
                           decoration: InputDecoration(
                             hintText:
-                                'Search by ticket #, title, student, category, or tier...',
+                                'Search by ticket #, title, student, category, priority, or tier...',
                             prefixIcon: const Icon(Icons.search_rounded),
                             suffixIcon: _searchQuery.isEmpty
                                 ? null
@@ -996,12 +1300,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            const Text(
+                            Text(
                               'Tier:',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: GrievanceTheme.slate,
+                                color: cs.onSurfaceVariant,
                               ),
                             ),
                             ...['All', ...GrievanceConstants.levels].map((lvl) {
@@ -1026,12 +1330,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            const Text(
+                            Text(
                               'Status:',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: GrievanceTheme.slate,
+                                color: cs.onSurfaceVariant,
                               ),
                             ),
                             ...['All', ...GrievanceConstants.statuses].map((st) {
@@ -1069,19 +1373,19 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: Color(0xFF94A3B8),
                           ),
                           const SizedBox(height: 10),
-                          const Text(
+                          Text(
                             'No matching grievances',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: GrievanceTheme.navy,
+                              color: cs.onSurface,
                             ),
                           ),
                           const SizedBox(height: 4),
-                          const Text(
+                          Text(
                             'Try clearing your filters, launching demo preview, or filing a new complaint.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: GrievanceTheme.slate),
+                            style: TextStyle(color: cs.onSurfaceVariant),
                           ),
                           const SizedBox(height: 14),
                           Wrap(
@@ -1198,10 +1502,10 @@ class _TierLegend extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           '$label: $count',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: GrievanceTheme.slate,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ],
@@ -1222,6 +1526,7 @@ class _ArchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1233,18 +1538,18 @@ class _ArchRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color: GrievanceTheme.navy,
+                  color: cs.onSurface,
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 body,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
-                  color: GrievanceTheme.slate,
+                  color: cs.onSurfaceVariant,
                   height: 1.4,
                 ),
               ),
@@ -1273,6 +1578,7 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return SizedBox(
       width: width,
       child: Card(
@@ -1283,7 +1589,7 @@ class _StatCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
+                  color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(icon, color: color, size: 20),
@@ -1294,17 +1600,17 @@ class _StatCard extends StatelessWidget {
                 children: [
                   Text(
                     value,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
-                      color: GrievanceTheme.navy,
+                      color: cs.onSurface,
                     ),
                   ),
                   Text(
                     label,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: GrievanceTheme.slate,
+                      color: cs.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -1331,6 +1637,7 @@ class _GrievanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1347,42 +1654,29 @@ class _GrievanceCard extends StatelessWidget {
                 children: [
                   Text(
                     '#${grievance.id}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
-                      color: GrievanceTheme.seed,
+                      color: cs.primary,
                     ),
                   ),
                   StatusBadge(status: grievance.status),
                   LevelBadge(level: grievance.level),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        GrievanceTheme.categoryIcon(grievance.category),
-                        size: 14,
-                        color: GrievanceTheme.slate,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        grievance.category,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: GrievanceTheme.slate,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                  PriorityBadge(category: grievance.category),
+                  SlaBadge(
+                    level: grievance.level,
+                    status: grievance.status,
+                    createdAt: grievance.createdAt,
                   ),
                 ],
               ),
               const SizedBox(height: 10),
               Text(
                 grievance.title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
-                  color: GrievanceTheme.navy,
+                  color: cs.onSurface,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1390,37 +1684,37 @@ class _GrievanceCard extends StatelessWidget {
                 grievance.description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
-                  color: GrievanceTheme.slate,
+                  color: cs.onSurfaceVariant,
                   height: 1.4,
                 ),
               ),
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const Icon(
-                    Icons.person_outline_rounded,
-                    size: 15,
-                    color: GrievanceTheme.slate,
+                  Icon(
+                    GrievanceTheme.categoryIcon(grievance.category),
+                    size: 14,
+                    color: cs.onSurfaceVariant,
                   ),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      '${grievance.studentName} • Updated ${GrievanceTheme.formatRelative(grievance.updatedAt)}',
-                      style: const TextStyle(
+                      '${grievance.category} • ${grievance.studentName} • ${GrievanceTheme.formatRelative(grievance.updatedAt)}',
+                      style: TextStyle(
                         fontSize: 12,
-                        color: GrievanceTheme.slate,
+                        color: cs.onSurfaceVariant,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   Text(
                     isCommitteeView ? 'Review & Act →' : 'View Timeline →',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: GrievanceTheme.seed,
+                      color: cs.primary,
                     ),
                   ),
                 ],
