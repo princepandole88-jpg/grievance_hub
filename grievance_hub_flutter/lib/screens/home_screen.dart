@@ -28,7 +28,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  bool _isCommitteeView = false;
+  bool get _isCommitteeView => widget.session.isCommittee;
   bool _demoMode = false;
   bool _escalatingBatch = false;
   String _selectedLevel = 'All';
@@ -47,7 +47,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _isCommitteeView = widget.session.isCommittee;
     if (widget.session.isCommittee) {
       _selectedLevel = 'All';
     }
@@ -711,15 +710,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          if (isWide)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: _RoleSwitcher(
-                isCommitteeView: _isCommitteeView,
-                compact: false,
-                onChanged: (val) => setState(() => _isCommitteeView = val),
-              ),
-            ),
           IconButton(
             tooltip: widget.isDarkMode ? 'Light mode' : 'Dark mode',
             onPressed: widget.onToggleTheme,
@@ -773,17 +763,6 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
               children: [
-                if (!isWide) ...[
-                  Center(
-                    child: _RoleSwitcher(
-                      isCommitteeView: _isCommitteeView,
-                      compact: width < 480,
-                      onChanged: (val) => setState(() => _isCommitteeView = val),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
-
                 // Local Demo Preview Banner
                 if (_demoMode)
                   Container(
@@ -1451,54 +1430,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RoleSwitcher extends StatelessWidget {
-  const _RoleSwitcher({
-    required this.isCommitteeView,
-    required this.compact,
-    required this.onChanged,
-  });
-
-  final bool isCommitteeView;
-  final bool compact;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SegmentedButton<bool>(
-      segments: [
-        ButtonSegment<bool>(
-          value: false,
-          icon: const Icon(Icons.school_rounded, size: 17),
-          label: Text(
-            compact ? 'Student' : 'Student View',
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.visible,
-          ),
-        ),
-        ButtonSegment<bool>(
-          value: true,
-          icon: const Icon(Icons.admin_panel_settings_rounded, size: 17),
-          label: Text(
-            compact ? 'Committee' : 'Committee View',
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.visible,
-          ),
-        ),
-      ],
-      selected: {isCommitteeView},
-      onSelectionChanged: (set) => onChanged(set.first),
-      showSelectedIcon: false,
-      style: ButtonStyle(
-        padding: WidgetStateProperty.all(
-          EdgeInsets.symmetric(horizontal: compact ? 12 : 16, vertical: 10),
         ),
       ),
     );
