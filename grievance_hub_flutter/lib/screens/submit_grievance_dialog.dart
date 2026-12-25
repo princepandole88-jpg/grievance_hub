@@ -6,7 +6,17 @@ import '../client.dart';
 import '../ui/grievance_theme.dart';
 
 class SubmitGrievanceDialog extends StatefulWidget {
-  const SubmitGrievanceDialog({super.key});
+  const SubmitGrievanceDialog({super.key, this.onDemoSubmit});
+
+  /// Provided only when the user explicitly opted into Local Demo Preview mode.
+  final Grievance Function({
+    required String title,
+    required String description,
+    required String category,
+    required String level,
+    required String studentName,
+    required String studentRollNo,
+  })? onDemoSubmit;
 
   @override
   State<SubmitGrievanceDialog> createState() => _SubmitGrievanceDialogState();
@@ -40,14 +50,26 @@ class _SubmitGrievanceDialogState extends State<SubmitGrievanceDialog> {
       _error = null;
     });
     try {
-      final created = await client.grievance.submitGrievance(
-        _titleController.text.trim(),
-        _descriptionController.text.trim(),
-        _category,
-        _level,
-        _nameController.text.trim(),
-        _rollController.text.trim(),
-      );
+      final Grievance created;
+      if (widget.onDemoSubmit != null) {
+        created = widget.onDemoSubmit!(
+          title: _titleController.text.trim(),
+          description: _descriptionController.text.trim(),
+          category: _category,
+          level: _level,
+          studentName: _nameController.text.trim(),
+          studentRollNo: _rollController.text.trim(),
+        );
+      } else {
+        created = await client.grievance.submitGrievance(
+          _titleController.text.trim(),
+          _descriptionController.text.trim(),
+          _category,
+          _level,
+          _nameController.text.trim(),
+          _rollController.text.trim(),
+        );
+      }
       if (mounted) {
         Navigator.of(context).pop<Grievance>(created);
       }
@@ -91,19 +113,21 @@ class _SubmitGrievanceDialogState extends State<SubmitGrievanceDialog> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'File a New Grievance',
-                              style: TextStyle(
+                              widget.onDemoSubmit != null
+                                  ? 'File a Grievance (Demo Preview)'
+                                  : 'File a New Grievance',
+                              style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
                                 color: GrievanceTheme.navy,
                               ),
                             ),
-                            Text(
+                            const Text(
                               'Routed directly to the selected redressal committee tier',
                               style: TextStyle(
                                 fontSize: 12.5,

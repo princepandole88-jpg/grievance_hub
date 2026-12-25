@@ -5,17 +5,44 @@ import 'package:grievance_hub_client/grievance_hub_client.dart';
 import '../client.dart';
 import '../ui/grievance_theme.dart';
 
+class DemoStoreBridge {
+  const DemoStoreBridge({
+    required this.getNotes,
+    required this.getGrievance,
+    required this.addNote,
+    required this.updateStatus,
+    required this.escalate,
+    required this.deleteGrievance,
+  });
+
+  final List<GrievanceNote> Function(int id) getNotes;
+  final Grievance? Function(int id) getGrievance;
+  final void Function(int id, String author, String role, String note) addNote;
+  final Grievance Function(
+    int id,
+    String newStatus,
+    String author,
+    String role,
+    String remark,
+  ) updateStatus;
+  final Grievance Function(int id, String author, String role, String reason)
+      escalate;
+  final void Function(int id) deleteGrievance;
+}
+
 class GrievanceDetailSheet extends StatefulWidget {
   const GrievanceDetailSheet({
     super.key,
     required this.grievance,
     required this.isCommitteeView,
     required this.onUpdated,
+    this.demoBridge,
   });
 
   final Grievance grievance;
   final bool isCommitteeView;
   final VoidCallback onUpdated;
+  final DemoStoreBridge? demoBridge;
 
   @override
   State<GrievanceDetailSheet> createState() => _GrievanceDetailSheetState();
@@ -54,6 +81,18 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
       _error = null;
     });
     try {
+      if (widget.demoBridge != null) {
+        final fresh = widget.demoBridge!.getGrievance(_grievance.id!);
+        final notes = widget.demoBridge!.getNotes(_grievance.id!);
+        if (!mounted) return;
+        setState(() {
+          if (fresh != null) _grievance = fresh;
+          _notes = notes;
+          _loadingNotes = false;
+        });
+        return;
+      }
+
       final fresh = await client.grievance.getGrievanceById(_grievance.id!);
       final notes = await client.grievance.getNotes(_grievance.id!);
       if (!mounted) return;
@@ -96,40 +135,124 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
       return;
     }
     await _runAction(() async {
-      await client.grievance.addNote(
-        _grievance.id!,
-        _authorController.text.trim(),
-        widget.isCommitteeView ? _grievance.level : 'Student',
-        text,
-        actionType: 'Remark',
-      );
+      final author = _authorController.text.trim();
+      final role = widget.isCommitteeView ? _grievance.level : 'Student';
+      if (widget.demoBridge != null) {
+        widget.demoBridge!.addNote(_grievance.id!, author, role, text);
+      } else {
+        await client.grievance.addNote(
+          _grievance.id!,
+          author,
+          role,
+          text,
+          actionType: 'Remark',
+        );
+      }
     });
   }
 
   Future<void> _updateStatus(String newStatus) async {
     await _runAction(() async {
-      final updated = await client.grievance.updateStatus(
-        _grievance.id!,
-        newStatus,
-        _authorController.text.trim(),
-        _grievance.level,
-        _noteController.text.trim(),
-      );
-      _grievance = updated;
+      final author = _authorController.text.trim();
+      final remark = _noteController.text.trim();
+      if (widget.demoBridge != null) {
+        _grievance = widget.demoBridge!.updateStatus(
+          _grievance.id!,
+          newStatus,
+          author,
+          _grievance.level,
+          remark,
+        );
+      } else {
+        _grievance = await client.grievance.updateStatus(
+          _grievance.id!,
+          newStatus,
+          author,
+          _grievance.level,
+          remark,
+        );
+      }
     });
   }
 
   Future<void> _escalate() async {
     await _runAction(() async {
-      final updated = await client.grievance.escalateGrievance(
-        _grievance.id!,
-        _authorController.text.trim(),
-        _grievance.level,
-        _noteController.text.trim(),
-      );
+      final author = _authorController.text.trim();
+      final reason = _noteController.text.trim();
+      final Grievance updated;
+      if (widget.demoBridge != null) {
+        updated = widget.demoBridge!.escalate(
+          _grievance.id!,
+          author,
+          _grievance.level,
+          reason,
+        );
+      } else {
+        updated = await client.grievance.escalateGrievance(
+          _grievance.id!,
+          author,
+          _grievance.level,
+          reason,
+        );
+      }
       _grievance = updated;
       _authorController.text = '${updated.level} Committee Member';
     });
+  }
+
+  Future<void> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete Ticket #${_grievance.id}?'),
+        content: const Text(
+          'This will permanently remove the grievance and all its timeline notes.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (widget.demoBridge != null) {
+        widget.demoBridge!.deleteGrievance(_grievance.id!);
+      } else {
+        await client.grievance.deleteGrievance(_grievance.id!);
+      }
+      widget.onUpdated();
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Deleted Ticket #${_grievance.id}.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = 'Delete failed: $e';
+          _busy = false;
+        });
+      }
+    }
   }
 
   Widget _buildStatusStepper() {
@@ -216,7 +339,6 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
         constraints: const BoxConstraints(maxWidth: 680, maxHeight: 780),
         child: Column(
           children: [
-            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 18, 12, 12),
               child: Row(
@@ -242,6 +364,25 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
                             ),
                             StatusBadge(status: _grievance.status),
                             LevelBadge(level: _grievance.level),
+                            if (widget.demoBridge != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'LOCAL DEMO',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFB45309),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                         const SizedBox(height: 8),
@@ -256,6 +397,15 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
                       ],
                     ),
                   ),
+                  if (widget.isCommitteeView)
+                    IconButton(
+                      tooltip: 'Delete Ticket',
+                      onPressed: _busy ? null : _confirmDelete,
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Color(0xFFDC2626),
+                      ),
+                    ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded),
@@ -264,7 +414,6 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
               ),
             ),
             const Divider(height: 1),
-            // Body
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(22),
@@ -298,7 +447,8 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
                         ),
                         _MetaChip(
                           icon: Icons.schedule_rounded,
-                          label: 'Filed ${GrievanceTheme.formatFull(_grievance.createdAt)}',
+                          label:
+                              'Filed ${GrievanceTheme.formatFull(_grievance.createdAt)}',
                         ),
                       ],
                     ),
@@ -448,7 +598,6 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
               ),
             ),
             const Divider(height: 1),
-            // Action composer
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
