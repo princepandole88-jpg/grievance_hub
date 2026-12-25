@@ -61,6 +61,33 @@ void main() {
       expect(resolved.isOverdue, isFalse);
       expect(resolved.label, 'SLA Met');
     });
+
+    test('Duplicate Issue Radar finds similar active tickets and ignores resolved',
+        () {
+      final matches = GrievanceConstants.findSimilar(
+        queryTitle: 'geyser not working hostel block B',
+        category: 'Hostel',
+        candidates: const [
+          (
+            id: 101,
+            title: 'Hot water geysers not working in Hostel Block B',
+            category: 'Hostel',
+            level: 'Institute',
+            status: 'Escalated',
+          ),
+          (
+            id: 104,
+            title: 'Library Wi-Fi dead zone near Reading Hall C',
+            category: 'Library & Wi-Fi',
+            level: 'Institute',
+            status: 'Resolved',
+          ),
+        ],
+      );
+      expect(matches, isNotEmpty);
+      expect(matches.first.id, 101);
+      expect(matches.first.matchPercent, greaterThanOrEqualTo(50));
+    });
   });
 
   group('StatusBadge & LevelBadge', () {

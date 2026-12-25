@@ -11,10 +11,14 @@ class SubmitGrievanceDialog extends StatefulWidget {
     this.onDemoSubmit,
     this.defaultName = '',
     this.defaultRollNo = '',
+    this.existingGrievances = const [],
+    this.onViewExisting,
   });
 
   final String defaultName;
   final String defaultRollNo;
+  final List<Grievance> existingGrievances;
+  final ValueChanged<int>? onViewExisting;
 
   /// Provided only when the user explicitly opted into Local Demo Preview mode.
   final Grievance Function({
@@ -41,6 +45,7 @@ class _SubmitGrievanceDialogState extends State<SubmitGrievanceDialog> {
   String _level = GrievanceConstants.levels.first;
   bool _submitting = false;
   String? _error;
+  List<SimilarGrievanceMatch> _similarMatches = const [];
 
   @override
   void initState() {
@@ -52,10 +57,34 @@ class _SubmitGrievanceDialogState extends State<SubmitGrievanceDialog> {
     if (widget.defaultRollNo.isNotEmpty) {
       _rollController.text = widget.defaultRollNo;
     }
+    _titleController.addListener(_refreshRadar);
   }
 
-  @override
+  void _refreshRadar() {
+    if (widget.existingGrievances.isEmpty) return;
+    final matches = GrievanceConstants.findSimilar(
+      queryTitle: _titleController.text,
+      category: _category,
+      candidates: widget.existingGrievances
+          .where((g) => g.id != null)
+          .map(
+            (g) => (
+              id: g.id!,
+              title: g.title,
+              category: g.category,
+              level: g.level,
+              status: g.status,
+            ),
+          ),
+    );
+    if (mounted) {
+      setState(() => _similarMatches = matches);
+    }
+  }
+
+                  @override
   void dispose() {
+    _titleController.removeListener(_refreshRadar);
     _titleController.dispose();
     _descriptionController.dispose();
     _nameController.dispose();
@@ -197,7 +226,10 @@ class _SubmitGrievanceDialogState extends State<SubmitGrievanceDialog> {
                               )
                               .toList(),
                           onChanged: (v) {
-                            if (v != null) setState(() => _category = v);
+                            if (v != null) {
+                              setState(() => _category = v);
+                              _refreshRadar();
+                            }
                           },
                         ),
                       ),
@@ -224,6 +256,84 @@ class _SubmitGrievanceDialogState extends State<SubmitGrievanceDialog> {
                     ],
                   ),
                   const SizedBox(height: 14),
+                  if (_similarMatches.isNotEmpty) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8EED2),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: GrievanceTheme.gold.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.radar_rounded,
+                                color: Color(0xFF8C6220),
+                                size: 18,
+                              ),
+                              SizedBox(width: 7),
+                              Expanded(
+                                child: Text(
+                                  'Duplicate Issue Radar — Similar Active Case Found',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF5A3F10),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ..._similarMatches.map(
+                            (m) => Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '#${m.id} ${m.title} (${m.matchPercent}% match • ${m.status} at ${m.level})',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF4A3410),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  if (widget.onViewExisting != null)
+                                    TextButton(
+                                      onPressed: () {
+                                        Navigator.of(context).pop();
+                                        widget.onViewExisting!(m.id);
+                                      },
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: GrievanceTheme.seed,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'View & +1',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (_category == 'Harassment / Ragging') ...[
                     Container(
                       margin: const EdgeInsets.only(bottom: 14),

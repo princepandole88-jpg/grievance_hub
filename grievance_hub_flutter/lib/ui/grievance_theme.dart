@@ -16,6 +16,22 @@ class GrievanceSlaInfo {
   final int targetHours;
 }
 
+class SimilarGrievanceMatch {
+  const SimilarGrievanceMatch({
+    required this.id,
+    required this.title,
+    required this.level,
+    required this.status,
+    required this.matchPercent,
+  });
+
+  final int id;
+  final String title;
+  final String level;
+  final String status;
+  final int matchPercent;
+}
+
 class GrievanceConstants {
   static const List<String> categories = [
     'Hostel',
@@ -107,6 +123,84 @@ class GrievanceConstants {
       hoursRemaining: remaining,
       targetHours: target,
     );
+  }
+
+  static const Set<String> _stopWords = {
+    'the',
+    'and',
+    'for',
+    'with',
+    'that',
+    'this',
+    'from',
+    'have',
+    'has',
+    'not',
+    'are',
+    'was',
+    'were',
+    'our',
+    'your',
+    'been',
+    'into',
+    'near',
+    'out',
+    'all',
+    'too',
+    'very',
+    'can',
+    'will',
+  };
+
+  static Set<String> _tokenize(String text) {
+    return text
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.length >= 3 && !_stopWords.contains(w))
+        .toSet();
+  }
+
+  /// Duplicate Issue Radar: detects similar unresolved tickets so students can
+  /// endorse an existing issue instead of creating duplicate noise.
+  static List<SimilarGrievanceMatch> findSimilar({
+    required String queryTitle,
+    required String category,
+    required Iterable<({int id, String title, String category, String level, String status})>
+        candidates,
+    int minPercent = 30,
+  }) {
+    final qTokens = _tokenize(queryTitle);
+    if (qTokens.length < 2) return const [];
+
+    final matches = <SimilarGrievanceMatch>[];
+    for (final c in candidates) {
+      if (c.status == 'Resolved') continue;
+      final cTokens = _tokenize(c.title);
+      if (cTokens.isEmpty) continue;
+      final overlap = qTokens.intersection(cTokens).length;
+      if (overlap == 0) continue;
+
+      final union = qTokens.union(cTokens).length;
+      var score = ((overlap / union) * 100).round();
+      if (c.category == category) {
+        score = (score + 18).clamp(0, 99);
+      }
+      if (score >= minPercent) {
+        matches.add(
+          SimilarGrievanceMatch(
+            id: c.id,
+            title: c.title,
+            level: c.level,
+            status: c.status,
+            matchPercent: score,
+          ),
+        );
+      }
+    }
+
+    matches.sort((a, b) => b.matchPercent.compareTo(a.matchPercent));
+    return matches.take(2).toList();
   }
 }
 
@@ -241,6 +335,8 @@ class GrievanceTheme {
         return const Color(0xFFB91C1C);
       case 'Resolved':
         return const Color(0xFF1F6B4B);
+      case 'Endorsed':
+        return const Color(0xFF8C6220);
       default:
         return slate;
     }
@@ -271,6 +367,8 @@ class GrievanceTheme {
         return Icons.trending_up_rounded;
       case 'Resolved':
         return Icons.verified_rounded;
+      case 'Endorsed':
+        return Icons.groups_rounded;
       default:
         return Icons.info_outline_rounded;
     }

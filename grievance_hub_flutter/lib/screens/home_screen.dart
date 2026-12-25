@@ -529,6 +529,15 @@ class _HomeScreenState extends State<HomeScreen> {
         onDemoSubmit: _demoMode ? _createDemoGrievance : null,
         defaultName: widget.session.isCommittee ? '' : widget.session.displayName,
         defaultRollNo: widget.session.isCommittee ? '' : widget.session.rollNo,
+        existingGrievances: _allGrievances,
+        onViewExisting: (id) {
+          for (final g in _allGrievances) {
+            if (g.id == id) {
+              _openDetail(g);
+              break;
+            }
+          }
+        },
       ),
     );
     if (created != null && mounted) {
@@ -607,6 +616,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: 'SLA Engine & Auto-Escalation',
                 body:
                     'Tracks 24h (Dept) / 48h (Institute) / 72h (University) SLAs, flags CRITICAL harassment cases, and auto-escalates overdue tickets.',
+              ),
+              SizedBox(height: 12),
+              _ArchRow(
+                icon: Icons.radar_rounded,
+                title: 'Duplicate Issue Radar & +1 Endorsements',
+                body:
+                    'Detects similar open tickets live as students type and lets others click "I\'m Also Affected (+1)" to boost impact priority without clutter.',
               ),
               SizedBox(height: 12),
               _ArchRow(

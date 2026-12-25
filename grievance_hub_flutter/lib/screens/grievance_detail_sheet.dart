@@ -155,6 +155,39 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
     });
   }
 
+  Future<void> _endorseIssue() async {
+    await _runAction(() async {
+      final author = _authorController.text.trim().isEmpty
+          ? 'Anonymous Student'
+          : _authorController.text.trim();
+      const text = 'Endorsed this grievance — I am also affected by this issue.';
+      if (widget.demoBridge != null) {
+        widget.demoBridge!.addNote(
+          _grievance.id!,
+          author,
+          'Student',
+          text,
+        );
+      } else {
+        await client.grievance.addNote(
+          _grievance.id!,
+          author,
+          'Student',
+          text,
+          actionType: 'Endorsed',
+        );
+      }
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Added your voice (+1 Affected) to this case!'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   Future<void> _updateStatus(String newStatus) async {
     await _runAction(() async {
       final author = _authorController.text.trim();
@@ -335,6 +368,13 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
       _grievance.status,
     );
     final nextTier = GrievanceConstants.nextLevel(_grievance.level);
+    final endorsementCount = _notes
+        .where(
+          (n) =>
+              n.actionType == 'Endorsed' ||
+              n.note.contains('also affected by this issue'),
+        )
+        .length;
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -368,6 +408,41 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
                             ),
                             StatusBadge(status: _grievance.status),
                             LevelBadge(level: _grievance.level),
+                            if (endorsementCount > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8EED2),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: GrievanceTheme.gold.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.groups_rounded,
+                                      size: 13,
+                                      color: Color(0xFF8C6220),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '+$endorsementCount Also Affected',
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF8C6220),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             if (widget.demoBridge != null)
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -652,6 +727,13 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
                     runSpacing: 8,
                     alignment: WrapAlignment.end,
                     children: [
+                      if (!widget.isCommitteeView &&
+                          _grievance.status != 'Resolved')
+                        FilledButton.tonalIcon(
+                          onPressed: _busy ? null : _endorseIssue,
+                          icon: const Icon(Icons.groups_rounded, size: 17),
+                          label: const Text("I'm Also Affected (+1)"),
+                        ),
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _addRemark,
                         icon: const Icon(Icons.comment_outlined, size: 17),
