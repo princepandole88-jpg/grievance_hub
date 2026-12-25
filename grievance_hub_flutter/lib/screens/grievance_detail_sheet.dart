@@ -59,6 +59,8 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
 
   final _noteController = TextEditingController();
   final _authorController = TextEditingController();
+  int _selectedRating = 5;
+  final _feedbackController = TextEditingController();
 
   @override
   void initState() {
@@ -76,6 +78,7 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
   void dispose() {
     _noteController.dispose();
     _authorController.dispose();
+    _feedbackController.dispose();
     super.dispose();
   }
 
@@ -182,6 +185,43 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Added your voice (+1 Affected) to this case!'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _submitFeedback() async {
+    await _runAction(() async {
+      final author = _authorController.text.trim().isEmpty
+          ? 'Anonymous Student'
+          : _authorController.text.trim();
+      final comment = _feedbackController.text.trim();
+      final text = comment.isEmpty
+          ? 'Rating: $_selectedRating/5 — Resolution feedback submitted.'
+          : 'Rating: $_selectedRating/5 — $comment';
+      if (widget.demoBridge != null) {
+        widget.demoBridge!.addNote(
+          _grievance.id!,
+          author,
+          'Student',
+          text,
+        );
+      } else {
+        await client.grievance.addNote(
+          _grievance.id!,
+          author,
+          'Student',
+          text,
+          actionType: 'Feedback',
+        );
+      }
+      _feedbackController.clear();
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Thank you! Submitted $_selectedRating/5 feedback.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -375,6 +415,12 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
               n.note.contains('also affected by this issue'),
         )
         .length;
+    final feedbackMatches = _notes
+        .map((n) => RegExp(r'Rating:\s*([1-5])/5').firstMatch(n.note))
+        .whereType<RegExpMatch>()
+        .toList();
+    final latestRating =
+        feedbackMatches.isEmpty ? null : feedbackMatches.last.group(1);
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -438,6 +484,41 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w800,
                                         color: Color(0xFF8C6220),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (latestRating != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF0D1),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: GrievanceTheme.gold.withValues(
+                                      alpha: 0.65,
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      size: 13,
+                                      color: Color(0xFFB48A2C),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '$latestRating/5 Rated',
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF7A5610),
                                       ),
                                     ),
                                   ],
@@ -551,6 +632,96 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
                       ],
                     ),
                     const SizedBox(height: 12),
+                    if (!widget.isCommitteeView &&
+                        _grievance.status == 'Resolved') ...[
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 16),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8EED2),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: GrievanceTheme.gold.withValues(alpha: 0.65),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(
+                                  Icons.rate_review_rounded,
+                                  size: 18,
+                                  color: Color(0xFF7A5610),
+                                ),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Rate This Resolution (Student Feedback)',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF4A3410),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: List.generate(5, (index) {
+                                final star = index + 1;
+                                final filled = star <= _selectedRating;
+                                return IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.all(2),
+                                  constraints: const BoxConstraints(),
+                                  tooltip: '$star / 5',
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(
+                                            () => _selectedRating = star,
+                                          ),
+                                  icon: Icon(
+                                    filled
+                                        ? Icons.star_rounded
+                                        : Icons.star_outline_rounded,
+                                    color: const Color(0xFFB48A2C),
+                                    size: 28,
+                                  ),
+                                );
+                              }),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _feedbackController,
+                              decoration: const InputDecoration(
+                                labelText: 'Optional feedback comment',
+                                hintText:
+                                    'Was your issue resolved satisfactorily?',
+                                isDense: true,
+                                fillColor: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: FilledButton.icon(
+                                onPressed: _busy ? null : _submitFeedback,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: GrievanceTheme.seed,
+                                  foregroundColor: Colors.white,
+                                ),
+                                icon: const Icon(Icons.send_rounded, size: 16),
+                                label: Text(
+                                  'Submit $_selectedRating/5 Feedback',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (_loadingNotes)
                       const Center(
                         child: Padding(

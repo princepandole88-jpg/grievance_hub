@@ -337,6 +337,8 @@ class GrievanceTheme {
         return const Color(0xFF1F6B4B);
       case 'Endorsed':
         return const Color(0xFF8C6220);
+      case 'Feedback':
+        return const Color(0xFFB48A2C);
       default:
         return slate;
     }
@@ -369,6 +371,8 @@ class GrievanceTheme {
         return Icons.verified_rounded;
       case 'Endorsed':
         return Icons.groups_rounded;
+      case 'Feedback':
+        return Icons.star_rounded;
       default:
         return Icons.info_outline_rounded;
     }
