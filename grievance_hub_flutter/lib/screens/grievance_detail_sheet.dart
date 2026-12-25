@@ -37,12 +37,14 @@ class GrievanceDetailSheet extends StatefulWidget {
     required this.isCommitteeView,
     required this.onUpdated,
     this.demoBridge,
+    this.defaultAuthorName = '',
   });
 
   final Grievance grievance;
   final bool isCommitteeView;
   final VoidCallback onUpdated;
   final DemoStoreBridge? demoBridge;
+  final String defaultAuthorName;
 
   @override
   State<GrievanceDetailSheet> createState() => _GrievanceDetailSheetState();
@@ -62,9 +64,11 @@ class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
   void initState() {
     super.initState();
     _grievance = widget.grievance;
-    _authorController.text = widget.isCommitteeView
-        ? '${_grievance.level} Committee Member'
-        : _grievance.studentName;
+    _authorController.text = widget.defaultAuthorName.isNotEmpty
+        ? widget.defaultAuthorName
+        : (widget.isCommitteeView
+            ? '${_grievance.level} Committee Member'
+            : _grievance.studentName);
     _loadNotes();
   }
 

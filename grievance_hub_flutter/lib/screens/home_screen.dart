@@ -6,17 +6,22 @@ import 'package:grievance_hub_client/grievance_hub_client.dart';
 import '../client.dart';
 import '../ui/grievance_theme.dart';
 import 'grievance_detail_sheet.dart';
+import 'login_screen.dart';
 import 'submit_grievance_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
+    required this.session,
     required this.isDarkMode,
     required this.onToggleTheme,
+    required this.onSignOut,
   });
 
+  final PortalSession session;
   final bool isDarkMode;
   final VoidCallback onToggleTheme;
+  final VoidCallback onSignOut;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -42,6 +47,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _isCommitteeView = widget.session.isCommittee;
+    if (widget.session.isCommittee) {
+      _selectedLevel = 'All';
+    }
     _loadGrievances(seedIfEmpty: true);
   }
 
@@ -519,6 +528,8 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (_) => SubmitGrievanceDialog(
         onDemoSubmit: _demoMode ? _createDemoGrievance : null,
+        defaultName: widget.session.isCommittee ? '' : widget.session.displayName,
+        defaultRollNo: widget.session.isCommittee ? '' : widget.session.rollNo,
       ),
     );
     if (created != null && mounted) {
@@ -543,6 +554,7 @@ class _HomeScreenState extends State<HomeScreen> {
         grievance: grievance,
         isCommitteeView: _isCommitteeView,
         demoBridge: _demoMode ? _demoBridge : null,
+        defaultAuthorName: widget.session.displayName,
         onUpdated: () {
           if (_demoMode) {
             setState(() {});
@@ -682,7 +694,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   Text(
-                    'Student Grievance Redressal • Serverpod',
+                    widget.session.isCommittee
+                        ? '${widget.session.displayName} • ${widget.session.committeeTier} Tier'
+                        : '${widget.session.displayName} • Student Portal',
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
@@ -732,6 +746,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     _loadGrievances(seedIfEmpty: true);
                   },
             icon: const Icon(Icons.refresh_rounded),
+          ),
+          IconButton(
+            tooltip: 'Switch role / Sign out',
+            onPressed: widget.onSignOut,
+            icon: const Icon(Icons.logout_rounded),
           ),
           const SizedBox(width: 6),
         ],

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'client.dart';
 import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
 import 'ui/grievance_theme.dart';
 
 void main() async {
@@ -21,6 +22,7 @@ class GrievanceHubApp extends StatefulWidget {
 
 class _GrievanceHubAppState extends State<GrievanceHubApp> {
   ThemeMode _themeMode = ThemeMode.light;
+  PortalSession? _session;
 
   void _toggleTheme() {
     setState(() {
@@ -31,16 +33,25 @@ class _GrievanceHubAppState extends State<GrievanceHubApp> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = _themeMode == ThemeMode.dark;
     return MaterialApp(
       title: 'GrievanceHub — Student Grievance Redressal',
       debugShowCheckedModeBanner: false,
       theme: GrievanceTheme.light(),
       darkTheme: GrievanceTheme.dark(),
       themeMode: _themeMode,
-      home: HomeScreen(
-        isDarkMode: _themeMode == ThemeMode.dark,
-        onToggleTheme: _toggleTheme,
-      ),
+      home: _session == null
+          ? LoginScreen(
+              isDarkMode: isDark,
+              onToggleTheme: _toggleTheme,
+              onEnterPortal: (session) => setState(() => _session = session),
+            )
+          : HomeScreen(
+              session: _session!,
+              isDarkMode: isDark,
+              onToggleTheme: _toggleTheme,
+              onSignOut: () => setState(() => _session = null),
+            ),
     );
   }
 }

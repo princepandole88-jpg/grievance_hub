@@ -6,7 +6,15 @@ import '../client.dart';
 import '../ui/grievance_theme.dart';
 
 class SubmitGrievanceDialog extends StatefulWidget {
-  const SubmitGrievanceDialog({super.key, this.onDemoSubmit});
+  const SubmitGrievanceDialog({
+    super.key,
+    this.onDemoSubmit,
+    this.defaultName = '',
+    this.defaultRollNo = '',
+  });
+
+  final String defaultName;
+  final String defaultRollNo;
 
   /// Provided only when the user explicitly opted into Local Demo Preview mode.
   final Grievance Function({
@@ -33,6 +41,18 @@ class _SubmitGrievanceDialogState extends State<SubmitGrievanceDialog> {
   String _level = GrievanceConstants.levels.first;
   bool _submitting = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.defaultName.isNotEmpty &&
+        widget.defaultName != 'Anonymous Student') {
+      _nameController.text = widget.defaultName;
+    }
+    if (widget.defaultRollNo.isNotEmpty) {
+      _rollController.text = widget.defaultRollNo;
+    }
+  }
 
   @override
   void dispose() {

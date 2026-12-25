@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:grievance_hub/screens/login_screen.dart';
 import 'package:grievance_hub/ui/grievance_theme.dart';
 
 void main() {
@@ -81,6 +82,37 @@ void main() {
       expect(find.text('Escalated'), findsOneWidget);
       expect(find.text('Institute'), findsOneWidget);
       expect(find.text('CRITICAL'), findsOneWidget);
+    });
+  });
+
+  group('LoginScreen', () {
+    testWidgets('shows Student and Committee options and enters chosen portal',
+        (tester) async {
+      PortalSession? captured;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginScreen(
+            isDarkMode: false,
+            onToggleTheme: () {},
+            onEnterPortal: (s) => captured = s,
+          ),
+        ),
+      );
+
+      expect(find.text('Student'), findsOneWidget);
+      expect(find.text('Committee / Authority'), findsOneWidget);
+      expect(find.text('Enter Student Portal'), findsOneWidget);
+
+      await tester.tap(find.text('Committee / Authority'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter Committee Console'), findsOneWidget);
+
+      final enterBtn = find.text('Enter Committee Console');
+      await tester.ensureVisible(enterBtn);
+      await tester.tap(enterBtn);
+      await tester.pumpAndSettle();
+      expect(captured?.isCommittee, isTrue);
+      expect(captured?.committeeTier, 'Department');
     });
   });
 }
