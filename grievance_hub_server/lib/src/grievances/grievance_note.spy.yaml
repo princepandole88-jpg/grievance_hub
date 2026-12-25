@@ -1,0 +1,19 @@
+### A timeline remark, status change, or escalation note attached to a grievance.
+class: GrievanceNote
+table: grievance_note
+fields:
+  ### Foreign key pointing to the parent grievance.
+  grievanceId: int, relation(parent=grievance, onDelete=Cascade)
+  ### Name of the person or system creating this note.
+  authorName: String
+  ### Role or tier: Student, Department, Institute, University, or System.
+  authorRole: String
+  ### Remark text or explanation of the action taken.
+  note: String
+  ### Action type: Submitted, Remark, Under Review, Escalated, or Resolved.
+  actionType: String
+  ### Timestamp when this note was recorded.
+  createdAt: DateTime
+indexes:
+  grievance_note_grievance_idx:
+    fields: grievanceId

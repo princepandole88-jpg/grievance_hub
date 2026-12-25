@@ -1,0 +1,27 @@
+### A student grievance ticket tracked across academic hierarchy levels.
+class: Grievance
+table: grievance
+fields:
+  ### Short title summarizing the complaint.
+  title: String
+  ### Detailed description of the issue.
+  description: String
+  ### Category such as Hostel, Academics & Exams, Lab Facilities, Harassment, Infrastructure, or Other.
+  category: String
+  ### Current escalation level: Department, Institute, or University.
+  level: String
+  ### Current status: Submitted, Under Review, Escalated, or Resolved.
+  status: String
+  ### Name of the student who submitted the complaint (or Anonymous Student).
+  studentName: String
+  ### Optional roll number or enrollment ID.
+  studentRollNo: String
+  ### When the grievance was originally filed.
+  createdAt: DateTime
+  ### When the grievance or its notes were last updated.
+  updatedAt: DateTime
+indexes:
+  grievance_status_idx:
+    fields: status
+  grievance_level_idx:
+    fields: level

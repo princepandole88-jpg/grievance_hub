@@ -1,0 +1,578 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:grievance_hub_client/grievance_hub_client.dart';
+
+import '../client.dart';
+import '../ui/grievance_theme.dart';
+
+class GrievanceDetailSheet extends StatefulWidget {
+  const GrievanceDetailSheet({
+    super.key,
+    required this.grievance,
+    required this.isCommitteeView,
+    required this.onUpdated,
+  });
+
+  final Grievance grievance;
+  final bool isCommitteeView;
+  final VoidCallback onUpdated;
+
+  @override
+  State<GrievanceDetailSheet> createState() => _GrievanceDetailSheetState();
+}
+
+class _GrievanceDetailSheetState extends State<GrievanceDetailSheet> {
+  late Grievance _grievance;
+  List<GrievanceNote> _notes = [];
+  bool _loadingNotes = true;
+  bool _busy = false;
+  String? _error;
+
+  final _noteController = TextEditingController();
+  final _authorController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _grievance = widget.grievance;
+    _authorController.text = widget.isCommitteeView
+        ? '${_grievance.level} Committee Member'
+        : _grievance.studentName;
+    _loadNotes();
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    _authorController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadNotes() async {
+    setState(() {
+      _loadingNotes = true;
+      _error = null;
+    });
+    try {
+      final fresh = await client.grievance.getGrievanceById(_grievance.id!);
+      final notes = await client.grievance.getNotes(_grievance.id!);
+      if (!mounted) return;
+      setState(() {
+        if (fresh != null) _grievance = fresh;
+        _notes = notes;
+        _loadingNotes = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Could not load timeline: $e';
+        _loadingNotes = false;
+      });
+    }
+  }
+
+  Future<void> _runAction(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      _noteController.clear();
+      await _loadNotes();
+      widget.onUpdated();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = 'Action failed: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _addRemark() async {
+    final text = _noteController.text.trim();
+    if (text.isEmpty) {
+      setState(() => _error = 'Please enter a remark before posting.');
+      return;
+    }
+    await _runAction(() async {
+      await client.grievance.addNote(
+        _grievance.id!,
+        _authorController.text.trim(),
+        widget.isCommitteeView ? _grievance.level : 'Student',
+        text,
+        actionType: 'Remark',
+      );
+    });
+  }
+
+  Future<void> _updateStatus(String newStatus) async {
+    await _runAction(() async {
+      final updated = await client.grievance.updateStatus(
+        _grievance.id!,
+        newStatus,
+        _authorController.text.trim(),
+        _grievance.level,
+        _noteController.text.trim(),
+      );
+      _grievance = updated;
+    });
+  }
+
+  Future<void> _escalate() async {
+    await _runAction(() async {
+      final updated = await client.grievance.escalateGrievance(
+        _grievance.id!,
+        _authorController.text.trim(),
+        _grievance.level,
+        _noteController.text.trim(),
+      );
+      _grievance = updated;
+      _authorController.text = '${updated.level} Committee Member';
+    });
+  }
+
+  Widget _buildStatusStepper() {
+    final steps = GrievanceConstants.statuses;
+    final currentIdx = steps.indexOf(_grievance.status);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: List.generate(steps.length * 2 - 1, (i) {
+          if (i.isOdd) {
+            final stepIdx = i ~/ 2;
+            final completed = currentIdx > stepIdx;
+            return Expanded(
+              child: Container(
+                height: 3,
+                margin: const EdgeInsets.only(bottom: 18),
+                color: completed
+                    ? GrievanceTheme.statusColor(_grievance.status)
+                    : const Color(0xFFCBD5E1),
+              ),
+            );
+          }
+          final idx = i ~/ 2;
+          final label = steps[idx];
+          final active = idx == currentIdx;
+          final passed = idx < currentIdx;
+          final color = active || passed
+              ? GrievanceTheme.statusColor(active ? label : _grievance.status)
+              : const Color(0xFF94A3B8);
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: active || passed ? color : Colors.white,
+                  border: Border.all(color: color, width: 2),
+                ),
+                child: Icon(
+                  passed
+                      ? Icons.check_rounded
+                      : GrievanceTheme.statusIcon(label),
+                  size: 15,
+                  color: active || passed ? Colors.white : color,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                label == 'Under Review' ? 'Review' : label,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                  color: active ? GrievanceTheme.navy : GrievanceTheme.slate,
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canEscalate = GrievanceConstants.canEscalate(
+      _grievance.level,
+      _grievance.status,
+    );
+    final nextTier = GrievanceConstants.nextLevel(_grievance.level);
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 780),
+        child: Column(
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 18, 12, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'TICKET #${_grievance.id}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                                color: GrievanceTheme.seed,
+                              ),
+                            ),
+                            StatusBadge(status: _grievance.status),
+                            LevelBadge(level: _grievance.level),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _grievance.title,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            color: GrievanceTheme.navy,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            // Body
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildStatusStepper(),
+                    const SizedBox(height: 16),
+                    Text(
+                      _grievance.description,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        height: 1.5,
+                        color: GrievanceTheme.navy,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 6,
+                      children: [
+                        _MetaChip(
+                          icon: GrievanceTheme.categoryIcon(_grievance.category),
+                          label: _grievance.category,
+                        ),
+                        _MetaChip(
+                          icon: Icons.person_outline_rounded,
+                          label: _grievance.studentRollNo.isEmpty
+                              ? _grievance.studentName
+                              : '${_grievance.studentName} (${_grievance.studentRollNo})',
+                        ),
+                        _MetaChip(
+                          icon: Icons.schedule_rounded,
+                          label: 'Filed ${GrievanceTheme.formatFull(_grievance.createdAt)}',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.timeline_rounded,
+                          size: 18,
+                          color: GrievanceTheme.navy,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Live Timeline & Remarks',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: GrievanceTheme.navy,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_loadingNotes)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(20),
+                          child: CircularProgressIndicator(),
+                        ),
+                      )
+                    else if (_notes.isEmpty)
+                      const Text(
+                        'No updates yet.',
+                        style: TextStyle(color: GrievanceTheme.slate),
+                      )
+                    else
+                      ...List.generate(_notes.length, (idx) {
+                        final note = _notes[idx];
+                        final isLast = idx == _notes.length - 1;
+                        final accent = note.actionType == 'Remark'
+                            ? GrievanceTheme.slate
+                            : GrievanceTheme.statusColor(note.actionType);
+                        return IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                child: Column(
+                                  children: [
+                                    Container(
+                                      width: 12,
+                                      height: 12,
+                                      margin: const EdgeInsets.only(top: 5),
+                                      decoration: BoxDecoration(
+                                        color: accent,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    if (!isLast)
+                                      Expanded(
+                                        child: Container(
+                                          width: 2,
+                                          color: const Color(0xFFCBD5E1),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              Expanded(
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            note.authorName,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13,
+                                              color: GrievanceTheme.navy,
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: accent.withValues(alpha: 0.12),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              '${note.authorRole} • ${note.actionType}',
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: accent,
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            GrievanceTheme.formatRelative(
+                                              note.createdAt,
+                                            ),
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: GrievanceTheme.slate,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        note.note,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          color: GrievanceTheme.navy,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
+            ),
+            const Divider(height: 1),
+            // Action composer
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_error != null) ...[
+                    Text(
+                      _error!,
+                      style: const TextStyle(
+                        color: Color(0xFFB91C1C),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: _authorController,
+                          decoration: InputDecoration(
+                            labelText: widget.isCommitteeView
+                                ? 'Committee Member'
+                                : 'Your Name',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 3,
+                        child: TextField(
+                          controller: _noteController,
+                          decoration: InputDecoration(
+                            labelText: widget.isCommitteeView
+                                ? 'Add remark or action reason'
+                                : 'Add a follow-up note',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _addRemark,
+                        icon: const Icon(Icons.comment_outlined, size: 17),
+                        label: const Text('Post Note'),
+                      ),
+                      if (widget.isCommitteeView) ...[
+                        if (_grievance.status != 'Under Review' &&
+                            _grievance.status != 'Resolved')
+                          FilledButton.tonalIcon(
+                            onPressed: _busy
+                                ? null
+                                : () => _updateStatus('Under Review'),
+                            icon: const Icon(
+                              Icons.manage_search_rounded,
+                              size: 17,
+                            ),
+                            label: const Text('Under Review'),
+                          ),
+                        if (canEscalate)
+                          FilledButton.icon(
+                            onPressed: _busy ? null : _escalate,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFDC2626),
+                            ),
+                            icon: const Icon(Icons.trending_up_rounded, size: 17),
+                            label: Text('Escalate → $nextTier'),
+                          ),
+                        if (_grievance.status != 'Resolved')
+                          FilledButton.icon(
+                            onPressed:
+                                _busy ? null : () => _updateStatus('Resolved'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF059669),
+                            ),
+                            icon: const Icon(
+                              Icons.check_circle_rounded,
+                              size: 17,
+                            ),
+                            label: const Text('Mark Resolved'),
+                          ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaChip extends StatelessWidget {
+  const _MetaChip({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: GrievanceTheme.slate),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12.5,
+            color: GrievanceTheme.slate,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+}

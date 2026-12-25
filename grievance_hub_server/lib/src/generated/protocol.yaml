@@ -1,0 +1,12 @@
+greeting:
+  - hello:
+grievance:
+  - submitGrievance:
+  - getGrievances:
+  - getGrievanceById:
+  - getNotes:
+  - addNote:
+  - updateStatus:
+  - escalateGrievance:
+  - deleteGrievance:
+  - seedDemoData:
