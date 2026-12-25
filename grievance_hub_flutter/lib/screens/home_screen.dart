@@ -671,10 +671,11 @@ class _HomeScreenState extends State<HomeScreen> {
               decoration: BoxDecoration(
                 color: GrievanceTheme.seed,
                 borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: GrievanceTheme.goldLight, width: 1.2),
               ),
               child: const Icon(
                 Icons.balance_rounded,
-                color: Colors.white,
+                color: GrievanceTheme.goldLight,
                 size: 20,
               ),
             ),
@@ -831,12 +832,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: _isCommitteeView
-                          ? [const Color(0xFF0F172A), const Color(0xFF334155)]
-                          : [const Color(0xFF1D4ED8), const Color(0xFF0284C7)],
+                          ? [const Color(0xFF1F1A17), const Color(0xFF3E3029)]
+                          : [
+                              GrievanceTheme.seed,
+                              GrievanceTheme.burgundyDeep,
+                            ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: GrievanceTheme.gold.withValues(alpha: 0.45),
+                      width: 1.2,
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -1047,28 +1055,28 @@ class _HomeScreenState extends State<HomeScreen> {
                           label: 'Total Tickets',
                           value: '$total',
                           icon: Icons.folder_copy_rounded,
-                          color: const Color(0xFF1D4ED8),
+                          color: GrievanceTheme.seed,
                         ),
                         _StatCard(
                           width: itemWidth,
                           label: 'Under Review',
                           value: '$underReview',
-                          icon: Icons.manage_search_rounded,
-                          color: const Color(0xFFD97706),
+                          icon: Icons.gavel_rounded,
+                          color: const Color(0xFF9A6B16),
                         ),
                         _StatCard(
                           width: itemWidth,
                           label: 'Escalated',
                           value: '$escalated',
                           icon: Icons.trending_up_rounded,
-                          color: const Color(0xFFDC2626),
+                          color: const Color(0xFFB91C1C),
                         ),
                         _StatCard(
                           width: itemWidth,
                           label: 'Resolved',
                           value: '$resolved',
-                          icon: Icons.check_circle_rounded,
-                          color: const Color(0xFF059669),
+                          icon: Icons.verified_rounded,
+                          color: const Color(0xFF1F6B4B),
                         ),
                       ],
                     );

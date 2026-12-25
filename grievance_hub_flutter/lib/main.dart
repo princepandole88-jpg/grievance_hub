@@ -41,10 +41,10 @@ class _GrievanceHubAppState extends State<GrievanceHubApp> {
       darkTheme: GrievanceTheme.dark(),
       themeMode: _themeMode,
       home: _session == null
-          ? LoginScreen(
+          ? RoleSelectionScreen(
               isDarkMode: isDark,
               onToggleTheme: _toggleTheme,
-              onEnterPortal: (session) => setState(() => _session = session),
+              onAuthenticated: (session) => setState(() => _session = session),
             )
           : HomeScreen(
               session: _session!,

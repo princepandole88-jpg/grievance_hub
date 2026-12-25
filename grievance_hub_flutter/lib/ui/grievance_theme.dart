@@ -110,51 +110,69 @@ class GrievanceConstants {
   }
 }
 
+/// Judicial & constitutional color palette:
+/// Deep burgundy/mahogany, antique legal gold, warm parchment, and charcoal ink.
 class GrievanceTheme {
-  static const Color seed = Color(0xFF1D4ED8);
-  static const Color navy = Color(0xFF0F172A);
-  static const Color slate = Color(0xFF475569);
-  static const Color surfaceBg = Color(0xFFF1F5F9);
-  static const Color darkBg = Color(0xFF0B1120);
-  static const Color darkCard = Color(0xFF131C31);
-  static const Color darkBorder = Color(0xFF24324D);
+  static const Color seed = Color(0xFF6B1D2A); // Deep Judicial Burgundy
+  static const Color burgundyDeep = Color(0xFF47121B);
+  static const Color gold = Color(0xFFB48A2C); // Antique Brass / Legal Gold
+  static const Color goldLight = Color(0xFFD8B75A);
+  static const Color navy = Color(0xFF1F1A17); // Rich Charcoal Ink
+  static const Color slate = Color(0xFF5F564D); // Warm Stone Gray
+  static const Color surfaceBg = Color(0xFFF6F1E7); // Warm Parchment Ivory
+  static const Color cardLight = Color(0xFFFFFCF7); // Soft Cream Card
+  static const Color borderLight = Color(0xFFE0D5C2); // Parchment Border
+  static const Color darkBg = Color(0xFF141110); // Obsidian Mahogany
+  static const Color darkCard = Color(0xFF1E1917); // Espresso Chamber
+  static const Color darkBorder = Color(0xFF3A302B); // Bronze Border
 
   static ThemeData light() {
     final scheme = ColorScheme.fromSeed(
       seedColor: seed,
+      primary: seed,
+      secondary: gold,
       brightness: Brightness.light,
-      surface: Colors.white,
+      surface: cardLight,
+      onSurface: navy,
     );
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: surfaceBg,
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(),
+      textTheme: GoogleFonts.plusJakartaSansTextTheme().apply(
+        bodyColor: navy,
+        displayColor: navy,
+      ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
+        backgroundColor: cardLight,
         foregroundColor: navy,
         elevation: 0,
         scrolledUnderElevation: 1,
         centerTitle: false,
       ),
       cardTheme: CardThemeData(
-        color: Colors.white,
+        color: cardLight,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFFE2E8F0)),
+          side: const BorderSide(color: borderLight),
         ),
+      ),
+      chipTheme: ChipThemeData(
+        selectedColor: seed.withValues(alpha: 0.14),
+        side: const BorderSide(color: borderLight),
+        labelStyle: const TextStyle(color: navy, fontSize: 12.5),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFFF8FAFC),
+        fillColor: const Color(0xFFFAF6EE),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+          borderSide: const BorderSide(color: borderLight),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+          borderSide: const BorderSide(color: Color(0xFFCFC2AC)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -167,7 +185,9 @@ class GrievanceTheme {
 
   static ThemeData dark() {
     final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF3B82F6),
+      seedColor: gold,
+      primary: goldLight,
+      secondary: const Color(0xFF9F3A4B),
       brightness: Brightness.dark,
       surface: darkCard,
     );
@@ -178,7 +198,7 @@ class GrievanceTheme {
       textTheme: GoogleFonts.plusJakartaSansTextTheme(ThemeData.dark().textTheme),
       appBarTheme: const AppBarTheme(
         backgroundColor: darkCard,
-        foregroundColor: Colors.white,
+        foregroundColor: Color(0xFFF5EFE4),
         elevation: 0,
         scrolledUnderElevation: 1,
         centerTitle: false,
@@ -193,7 +213,7 @@ class GrievanceTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF0F172A),
+        fillColor: const Color(0xFF171311),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: darkBorder),
@@ -204,7 +224,7 @@ class GrievanceTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF60A5FA), width: 1.8),
+          borderSide: const BorderSide(color: goldLight, width: 1.8),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       ),
@@ -214,13 +234,13 @@ class GrievanceTheme {
   static Color statusColor(String status) {
     switch (status) {
       case 'Submitted':
-        return const Color(0xFF2563EB);
+        return const Color(0xFF6B1D2A);
       case 'Under Review':
-        return const Color(0xFFD97706);
+        return const Color(0xFF9A6B16);
       case 'Escalated':
-        return const Color(0xFFDC2626);
+        return const Color(0xFFB91C1C);
       case 'Resolved':
-        return const Color(0xFF059669);
+        return const Color(0xFF1F6B4B);
       default:
         return slate;
     }
@@ -229,15 +249,15 @@ class GrievanceTheme {
   static Color statusBg(String status) {
     switch (status) {
       case 'Submitted':
-        return const Color(0xFFDBEAFE);
+        return const Color(0xFFF3E2E5);
       case 'Under Review':
-        return const Color(0xFFFEF3C7);
+        return const Color(0xFFF8EED2);
       case 'Escalated':
         return const Color(0xFFFEE2E2);
       case 'Resolved':
-        return const Color(0xFFD1FAE5);
+        return const Color(0xFFDCF0E6);
       default:
-        return const Color(0xFFE2E8F0);
+        return const Color(0xFFE7DFD0);
     }
   }
 
@@ -246,11 +266,11 @@ class GrievanceTheme {
       case 'Submitted':
         return Icons.inbox_rounded;
       case 'Under Review':
-        return Icons.manage_search_rounded;
+        return Icons.gavel_rounded;
       case 'Escalated':
         return Icons.trending_up_rounded;
       case 'Resolved':
-        return Icons.check_circle_rounded;
+        return Icons.verified_rounded;
       default:
         return Icons.info_outline_rounded;
     }
@@ -259,11 +279,11 @@ class GrievanceTheme {
   static Color levelColor(String level) {
     switch (level) {
       case 'Department':
-        return const Color(0xFF0284C7);
+        return const Color(0xFF8C6220); // Bronze / Brass
       case 'Institute':
-        return const Color(0xFF7C3AED);
+        return const Color(0xFF6B1D2A); // Judicial Burgundy
       case 'University':
-        return const Color(0xFFBE123C);
+        return const Color(0xFF2B2420); // Supreme Charcoal
       default:
         return slate;
     }
@@ -345,13 +365,16 @@ class LevelBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = GrievanceTheme.levelColor(level);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = (level == 'University' && isDark)
+        ? GrievanceTheme.goldLight
+        : GrievanceTheme.levelColor(level);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -382,8 +405,8 @@ class PriorityBadge extends StatelessWidget {
     if (priority == 'NORMAL') return const SizedBox.shrink();
 
     final isCritical = priority == 'CRITICAL';
-    final fg = isCritical ? const Color(0xFF991B1B) : const Color(0xFF9A3412);
-    final bg = isCritical ? const Color(0xFFFEE2E2) : const Color(0xFFFFEDD5);
+    final fg = isCritical ? const Color(0xFF991B1B) : const Color(0xFF8C5308);
+    final bg = isCritical ? const Color(0xFFFEE2E2) : const Color(0xFFFEF0D1);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -436,13 +459,13 @@ class SlaBadge extends StatelessWidget {
     );
     final Color color;
     if (status == 'Resolved') {
-      color = const Color(0xFF059669);
+      color = const Color(0xFF1F6B4B);
     } else if (info.isOverdue) {
-      color = const Color(0xFFDC2626);
+      color = const Color(0xFFB91C1C);
     } else if (info.hoursRemaining <= 8) {
-      color = const Color(0xFFD97706);
+      color = const Color(0xFF9A6B16);
     } else {
-      color = const Color(0xFF0284C7);
+      color = const Color(0xFF8C6220);
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

@@ -85,34 +85,50 @@ void main() {
     });
   });
 
-  group('LoginScreen', () {
-    testWidgets('shows Student and Committee options and enters chosen portal',
-        (tester) async {
-      PortalSession? captured;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: LoginScreen(
-            isDarkMode: false,
-            onToggleTheme: () {},
-            onEnterPortal: (s) => captured = s,
+  group('Two-Step Login Flow', () {
+    testWidgets(
+      'role selection navigates to dedicated login page and authenticates',
+      (tester) async {
+        PortalSession? captured;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: RoleSelectionScreen(
+              isDarkMode: false,
+              onToggleTheme: () {},
+              onAuthenticated: (s) => captured = s,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Student'), findsOneWidget);
-      expect(find.text('Committee / Authority'), findsOneWidget);
-      expect(find.text('Enter Student Portal'), findsOneWidget);
+        // Page 1 shows only the two portal cards (no password field yet).
+        expect(find.text('Student Portal'), findsOneWidget);
+        expect(find.text('Committee / Authority'), findsOneWidget);
+        expect(find.text('Password *'), findsNothing);
 
-      await tester.tap(find.text('Committee / Authority'));
-      await tester.pumpAndSettle();
-      expect(find.text('Enter Committee Console'), findsOneWidget);
+        // Navigate to Page 2 for Committee / Authority login.
+        await tester.tap(find.text('Committee / Authority'));
+        await tester.pumpAndSettle();
+        expect(find.text('Committee / Authority Login'), findsOneWidget);
+        expect(find.text('Password *'), findsOneWidget);
 
-      final enterBtn = find.text('Enter Committee Console');
-      await tester.ensureVisible(enterBtn);
-      await tester.tap(enterBtn);
-      await tester.pumpAndSettle();
-      expect(captured?.isCommittee, isTrue);
-      expect(captured?.committeeTier, 'Department');
-    });
+        await tester.enterText(
+          find.byType(TextFormField).first,
+          'Dr. S. Kulkarni',
+        );
+        await tester.enterText(
+          find.byType(TextFormField).last,
+          'demo1234',
+        );
+
+        final signInBtn = find.text('Sign In to Committee Console');
+        await tester.ensureVisible(signInBtn);
+        await tester.tap(signInBtn);
+        await tester.pumpAndSettle();
+
+        expect(captured?.isCommittee, isTrue);
+        expect(captured?.displayName, 'Dr. S. Kulkarni');
+        expect(captured?.committeeTier, 'Department');
+      },
+    );
   });
 }
